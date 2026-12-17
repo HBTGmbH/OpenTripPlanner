@@ -367,6 +367,32 @@ public class TestItineraryBuilder implements PlanTestConstants {
     );
   }
 
+  /**
+   * Add a rail leg that stops at the given intermediate stops.
+   */
+  public TestItineraryBuilder faresV2Rail(
+    int tripId,
+    int startTime,
+    int endTime,
+    List<Place> intermediateStops,
+    Place to
+  ) {
+    return transit(
+      RAIL_ROUTE,
+      Integer.toString(tripId),
+      startTime,
+      endTime,
+      TRIP_FROM_STOP_INDEX,
+      TRIP_TO_STOP_INDEX,
+      intermediateStops,
+      to,
+      null,
+      null,
+      null,
+      null
+    );
+  }
+
   public TestItineraryBuilder frequencyBus(int tripId, int startTime, int endTime, Place to) {
     return transit(
       RAIL_ROUTE,
@@ -513,6 +539,46 @@ public class TestItineraryBuilder implements PlanTestConstants {
     ConstrainedTransfer transferFromPreviousLeg,
     @Nullable Integer cost
   ) {
+    return transit(
+      route,
+      tripId,
+      start,
+      end,
+      fromStopIndex,
+      toStopIndex,
+      List.of(),
+      to,
+      serviceDate,
+      headwaySecs,
+      transferFromPreviousLeg,
+      cost
+    );
+  }
+
+  /**
+   * @param intermediateStops the stops between the boarding and the alighting stop. If empty, the
+   *                          stop pattern repeats the boarding stop up to {@code toStopIndex}.
+   *                          Otherwise the leg boards at index 0 and alights after the
+   *                          intermediate stops, and the stop indexes are ignored.
+   */
+  private TestItineraryBuilder transit(
+    Route route,
+    String tripId,
+    int start,
+    int end,
+    int fromStopIndex,
+    int toStopIndex,
+    List<Place> intermediateStops,
+    Place to,
+    LocalDate serviceDate,
+    Integer headwaySecs,
+    ConstrainedTransfer transferFromPreviousLeg,
+    @Nullable Integer cost
+  ) {
+    if (!intermediateStops.isEmpty()) {
+      fromStopIndex = 0;
+      toStopIndex = intermediateStops.size() + 1;
+    }
     if (lastPlace == null) {
       throw new IllegalStateException("Trip from place is unknown!");
     }
@@ -537,9 +603,22 @@ public class TestItineraryBuilder implements PlanTestConstants {
       I18NString.of("Headsign at boarding (stop index %s)".formatted(fromStopIndex))
     );
 
-    // Duplicate stop time for all stops prior to the last.
-    for (int i = 0; i < toStopIndex; i++) {
+    if (intermediateStops.isEmpty()) {
+      // Duplicate stop time for all stops prior to the last.
+      for (int i = 0; i < toStopIndex; i++) {
+        stopTimes.add(fromStopTime);
+      }
+    } else {
       stopTimes.add(fromStopTime);
+      for (int i = 0; i < intermediateStops.size(); i++) {
+        var stopTime = new StopTime();
+        stopTime.setStop(intermediateStops.get(i).stop);
+        int time = start + ((end - start) * (i + 1)) / (intermediateStops.size() + 1);
+        stopTime.setArrivalTime(time);
+        stopTime.setDepartureTime(time);
+        stopTime.setTrip(trip);
+        stopTimes.add(stopTime);
+      }
     }
 
     StopTime toStopTime = new StopTime();

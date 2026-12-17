@@ -34,6 +34,7 @@ class FareLookupService implements Serializable {
   private final List<FareLegRule> legRules;
   private final List<FareTransferRule> transferRules;
   private final AreaMatcher areaMatcher;
+  private final AreaSetMatcher areaSetMatcher;
   private final NetworkMatcher networkMatcher;
   private final TimeframeMatcher timeframeMatcher;
   private final FreeTransferEligibility freeTransferEligibility;
@@ -54,6 +55,7 @@ class FareLookupService implements Serializable {
 
     var rulePriorityMatcher = new RulePriorityMatcher(legRules);
     this.areaMatcher = new AreaMatcher(rulePriorityMatcher, legRules, stopAreas);
+    this.areaSetMatcher = new AreaSetMatcher(stopAreas);
     this.networkMatcher = new NetworkMatcher(rulePriorityMatcher, legRules);
     this.timeframeMatcher = new TimeframeMatcher(serviceDates);
   }
@@ -77,6 +79,14 @@ class FareLookupService implements Serializable {
    * exist.
    */
   Set<FareLegRule> legRules(TransitLeg leg) {
+    return legRules(EffectiveFareLeg.of(leg));
+  }
+
+  /**
+   * Returns the fare leg rules for an effective fare leg, taking into account rule priorities, if
+   * they exist.
+   */
+  Set<FareLegRule> legRules(EffectiveFareLeg leg) {
     var rules = this.legRules
       .stream()
       .filter(r -> legMatchesRule(leg, r))
@@ -253,17 +263,22 @@ class FareLookupService implements Serializable {
   }
 
   private boolean legMatchesRule(TransitLeg leg, FareLegRule rule) {
+    return legMatchesRule(EffectiveFareLeg.of(leg), rule);
+  }
+
+  private boolean legMatchesRule(EffectiveFareLeg leg, FareLegRule rule) {
     // make sure that you only get rules for the correct feed
     return (
-      leg.agency().getId().getFeedId().equals(rule.feedId()) &&
+      leg.feedId().equals(rule.feedId()) &&
       networkMatcher.matchesNetworkId(leg, rule) &&
       // apply only those fare leg rules which have the correct area ids
       // if area id is null, the rule applies to all legs UNLESS there is another rule that
       // covers this area
-      areaMatcher.matchesFromArea(leg.from().stop, rule.fromAreaId()) &&
-      areaMatcher.matchesToArea(leg.to().stop, rule.toAreaId()) &&
+      areaMatcher.matchesAreas(leg.fromStop(), leg.toStop(), rule) &&
       DistanceMatcher.matchesDistance(leg, rule) &&
-      timeframeMatcher.matchesTimeframes(leg, rule)
+      timeframeMatcher.matchesTimeframes(leg, rule) &&
+      // the area set predicates look at every stop of the leg, so they are checked last
+      areaSetMatcher.matches(leg, rule)
     );
   }
 
