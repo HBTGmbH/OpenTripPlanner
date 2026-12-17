@@ -41,6 +41,11 @@ public class TripTimeOnDateRequest {
   private final ArrivalDeparture arrivalDeparture;
   private final int numberOfDepartures;
   private final Comparator<TripTimeOnDate> sortOrder;
+  private final boolean includeMovedCalls;
+  private final boolean respectTripEnds;
+  private final boolean singleCallTime;
+  private final boolean timeWindowEndExclusive;
+  private final boolean stopCancellationsFromTripTimes;
 
   public TripTimeOnDateRequest(
     Collection<StopLocation> stopLocations,
@@ -58,7 +63,12 @@ public class TripTimeOnDateRequest {
     FilterValues<FeedScopedId> excludeRoutes,
     FilterValues<TransitMode> includeModes,
     FilterValues<TransitMode> excludeModes,
-    List<FilterRequest<TripTimeOnDateSelectRequest>> transitFilters
+    List<FilterRequest<TripTimeOnDateSelectRequest>> transitFilters,
+    boolean includeMovedCalls,
+    boolean respectTripEnds,
+    boolean singleCallTime,
+    boolean timeWindowEndExclusive,
+    boolean stopCancellationsFromTripTimes
   ) {
     this.stopLocations = Set.copyOf(stopLocations);
     this.serviceDateRanges = List.copyOf(serviceDateRanges);
@@ -76,6 +86,11 @@ public class TripTimeOnDateRequest {
     this.includeModes = includeModes;
     this.excludeModes = excludeModes;
     this.transitFilters = List.copyOf(transitFilters);
+    this.includeMovedCalls = includeMovedCalls;
+    this.respectTripEnds = respectTripEnds;
+    this.singleCallTime = singleCallTime;
+    this.timeWindowEndExclusive = timeWindowEndExclusive;
+    this.stopCancellationsFromTripTimes = stopCancellationsFromTripTimes;
 
     boolean usesTimeWindow = time != null;
     boolean usesServiceDateRanges = !this.serviceDateRanges.isEmpty();
@@ -166,5 +181,57 @@ public class TripTimeOnDateRequest {
 
   public List<FilterRequest<TripTimeOnDateSelectRequest>> transitFilters() {
     return transitFilters;
+  }
+
+  /**
+   * If true, a call that a real-time update moved to another stop, for example by a platform
+   * change, is also returned at its scheduled stop. The call is taken from the trip's real-time
+   * pattern, so its stop is the new stop and its scheduled stop is the requested one. This way a
+   * departure board at the old platform can show the call as moved. If false, such a call is only
+   * returned at its new stop.
+   */
+  public boolean includeMovedCalls() {
+    return includeMovedCalls;
+  }
+
+  /**
+   * If true, the last call of a trip is never a departure and the first call is never an arrival,
+   * whatever the pick-up and drop-off types in the data say. Feeds often allow boarding at the last
+   * stop, which would otherwise put terminating trips on a departure board.
+   */
+  public boolean respectTripEnds() {
+    return respectTripEnds;
+  }
+
+  /**
+   * If true, each call has a single time: its departure, or its arrival if only alighting is
+   * possible at the call or only {@link ArrivalDeparture#ARRIVALS} are requested. The real-time
+   * time is used, falling back to the scheduled time. The time window is applied to this time, and
+   * the calls are sorted by it; {@link #sortOrder()} is then not used.
+   * <p>
+   * If false, a call is in the time window if its arrival or its departure is, depending on
+   * {@link #arrivalDeparture()}, and the calls are sorted by {@link #sortOrder()}.
+   */
+  public boolean singleCallTime() {
+    return singleCallTime;
+  }
+
+  /**
+   * If true, the time window is {@code [time, time + timeWindow)}, so a call at the end of the
+   * window is not included. If false, the end is included. Back-to-back windows then return the
+   * calls at the boundary twice.
+   */
+  public boolean timeWindowEndExclusive() {
+    return timeWindowEndExclusive;
+  }
+
+  /**
+   * If true, a call whose stop is canceled in the real-time trip times (a skipped stop without a
+   * new stop pattern) counts as canceled for the {@link #cancellationPolicy()}, as the policy
+   * describes. If false, only a stop canceled in the stop pattern counts, so such a call is
+   * returned even when cancellations are not included.
+   */
+  public boolean stopCancellationsFromTripTimes() {
+    return stopCancellationsFromTripTimes;
   }
 }

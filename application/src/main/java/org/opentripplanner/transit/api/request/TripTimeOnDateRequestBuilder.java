@@ -63,6 +63,11 @@ public class TripTimeOnDateRequestBuilder {
   private Instant time;
   private List<LocalDateRange> serviceDateRanges = List.of();
   private Comparator<TripTimeOnDate> sortOrder = TripTimeOnDate.compareByDeparture();
+  private boolean includeMovedCalls = false;
+  private boolean respectTripEnds = false;
+  private boolean singleCallTime = false;
+  private boolean timeWindowEndExclusive = false;
+  private boolean stopCancellationsFromTripTimes = false;
 
   TripTimeOnDateRequestBuilder(Collection<StopLocation> timesAtStops) {
     this.stopLocations = timesAtStops;
@@ -165,6 +170,38 @@ public class TripTimeOnDateRequestBuilder {
     return this;
   }
 
+  /** See {@link TripTimeOnDateRequest#includeMovedCalls()}. */
+  public TripTimeOnDateRequestBuilder withIncludeMovedCalls(boolean includeMovedCalls) {
+    this.includeMovedCalls = includeMovedCalls;
+    return this;
+  }
+
+  /** See {@link TripTimeOnDateRequest#respectTripEnds()}. */
+  public TripTimeOnDateRequestBuilder withRespectTripEnds(boolean respectTripEnds) {
+    this.respectTripEnds = respectTripEnds;
+    return this;
+  }
+
+  /** See {@link TripTimeOnDateRequest#singleCallTime()}. */
+  public TripTimeOnDateRequestBuilder withSingleCallTime(boolean singleCallTime) {
+    this.singleCallTime = singleCallTime;
+    return this;
+  }
+
+  /** See {@link TripTimeOnDateRequest#timeWindowEndExclusive()}. */
+  public TripTimeOnDateRequestBuilder withTimeWindowEndExclusive(boolean timeWindowEndExclusive) {
+    this.timeWindowEndExclusive = timeWindowEndExclusive;
+    return this;
+  }
+
+  /** See {@link TripTimeOnDateRequest#stopCancellationsFromTripTimes()}. */
+  public TripTimeOnDateRequestBuilder withStopCancellationsFromTripTimes(
+    boolean stopCancellationsFromTripTimes
+  ) {
+    this.stopCancellationsFromTripTimes = stopCancellationsFromTripTimes;
+    return this;
+  }
+
   public TripTimeOnDateRequest build() {
     return new TripTimeOnDateRequest(
       stopLocations,
@@ -182,7 +219,12 @@ public class TripTimeOnDateRequestBuilder {
       excludeRoutes,
       includeModes,
       excludeModes,
-      transitFilters
+      transitFilters,
+      includeMovedCalls,
+      respectTripEnds,
+      singleCallTime,
+      timeWindowEndExclusive,
+      stopCancellationsFromTripTimes
     );
   }
 }
