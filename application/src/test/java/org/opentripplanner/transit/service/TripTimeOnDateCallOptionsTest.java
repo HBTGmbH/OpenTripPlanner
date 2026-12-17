@@ -2,6 +2,7 @@ package org.opentripplanner.transit.service;
 
 import static com.google.common.truth.Truth.assertThat;
 
+import java.time.Duration;
 import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
@@ -12,8 +13,8 @@ import org.opentripplanner.LocalTimeParser;
 import org.opentripplanner.model.PickDrop;
 import org.opentripplanner.model.TripTimeOnDate;
 import org.opentripplanner.transit.api.request.CancellationPolicy;
-import org.opentripplanner.transit.api.request.StopCallsRequest;
-import org.opentripplanner.transit.api.request.StopCallsRequestBuilder;
+import org.opentripplanner.transit.api.request.TripTimeOnDateRequest;
+import org.opentripplanner.transit.api.request.TripTimeOnDateRequestBuilder;
 import org.opentripplanner.transit.model.TransitTestEnvironment;
 import org.opentripplanner.transit.model.TransitTestEnvironmentBuilder;
 import org.opentripplanner.transit.model.TripInput;
@@ -22,7 +23,12 @@ import org.opentripplanner.transit.model.site.StopLocation;
 import org.opentripplanner.transit.model.timetable.RealTimeTripTimesBuilder;
 import org.opentripplanner.transit.model.timetable.RealTimeTripUpdate;
 
-class StopCallSearchTest {
+/**
+ * The time-window search of {@link TransitService#findTripTimesOnDate(TripTimeOnDateRequest)} with
+ * the options for departure boards. The tests use all options, and the tests of an option also
+ * show the behaviour without it.
+ */
+class TripTimeOnDateCallOptionsTest {
 
   private static final LocalDate SERVICE_DATE = LocalDate.of(2024, 5, 8);
   private static final int TEN_MINUTES = 600;
@@ -52,6 +58,9 @@ class StopCallSearchTest {
 
     assertThat(find(request(STOP_A, "12:00", "12:01"))).containsExactly("T1:A");
     assertThat(find(request(STOP_A, "11:59", "12:00"))).isEmpty();
+    assertThat(
+      find(request(STOP_A, "11:59", "12:00").withTimeWindowEndExclusive(false))
+    ).containsExactly("T1:A");
   }
 
   @Test
@@ -71,6 +80,9 @@ class StopCallSearchTest {
 
     assertThat(find(request(STOP_B, "12:10", "12:11"))).isEmpty();
     assertThat(find(request(STOP_B, "12:11", "12:12"))).containsExactly("T1:B");
+    assertThat(find(request(STOP_B, "12:10", "12:11").withSingleCallTime(false))).containsExactly(
+      "T1:B"
+    );
   }
 
   @Test
@@ -104,6 +116,7 @@ class StopCallSearchTest {
     );
     assertThat(find(departures)).isEmpty();
     assertThat(find(request(STOP_C, "12:00", "13:00"))).containsExactly("T1:C");
+    assertThat(find(departures.withRespectTripEnds(false))).containsExactly("T1:C");
   }
 
   @Test
@@ -115,6 +128,7 @@ class StopCallSearchTest {
     );
     assertThat(find(arrivals)).isEmpty();
     assertThat(find(request(STOP_A, "12:00", "13:00"))).containsExactly("T1:A");
+    assertThat(find(arrivals.withRespectTripEnds(false))).containsExactly("T1:A");
   }
 
   @Test
@@ -122,7 +136,7 @@ class StopCallSearchTest {
     build(TRIP_1, TRIP_2);
     updateTripTimes("T1", delay(0, TEN_MINUTES));
 
-    assertThat(find(request(STOP_A, "12:00", "13:00").withNumberOfCalls(1))).containsExactly(
+    assertThat(find(request(STOP_A, "12:00", "13:00").withNumberOfDepartures(1))).containsExactly(
       "T2:A"
     );
   }
@@ -131,7 +145,7 @@ class StopCallSearchTest {
   void mergesTheCallsOfAllStopsBeforeLimiting() {
     build(TRIP_1, TRIP_2);
 
-    var request = request(List.of(STOP_B, STOP_A), "12:00", "13:00").withNumberOfCalls(3);
+    var request = request(List.of(STOP_B, STOP_A), "12:00", "13:00").withNumberOfDepartures(3);
 
     assertThat(find(request)).containsExactly("T1:A", "T2:A", "T1:B").inOrder();
   }
@@ -158,6 +172,13 @@ class StopCallSearchTest {
     assertThat(
       find(request.withCancellationPolicy(CancellationPolicy.NO_CANCELLATIONS))
     ).containsExactly("T2:B");
+    assertThat(
+      find(
+        request
+          .withCancellationPolicy(CancellationPolicy.NO_CANCELLATIONS)
+          .withStopCancellationsFromTripTimes(false)
+      )
+    ).containsExactly("T1:B", "T2:B");
   }
 
   /**
@@ -173,6 +194,9 @@ class StopCallSearchTest {
       .containsExactly("T1:B2", "T2:B")
       .inOrder();
     assertThat(find(request(STOP_B_OTHER_PLATFORM, "12:00", "13:00"))).containsExactly("T1:B2");
+    assertThat(
+      find(request(STOP_B, "12:00", "13:00").withIncludeMovedCalls(false))
+    ).containsExactly("T2:B");
     assertThat(find(request(List.of(STOP_B, STOP_B_OTHER_PLATFORM), "12:00", "13:00")))
       .containsExactly("T1:B2", "T2:B")
       .inOrder();
@@ -267,24 +291,34 @@ class StopCallSearchTest {
     };
   }
 
-  private StopCallsRequestBuilder request(StopLocation stop, String start, String end) {
+  private TripTimeOnDateRequestBuilder request(StopLocation stop, String start, String end) {
     return request(List.of(stop), start, end);
   }
 
-  private StopCallsRequestBuilder request(
+  private TripTimeOnDateRequestBuilder request(
     Collection<StopLocation> stops,
     String start,
     String end
   ) {
-    return StopCallsRequest.of(stops, time.instant(start), time.instant(end));
+    var startTime = time.instant(start);
+    return TripTimeOnDateRequest.of(stops)
+      .withTime(startTime)
+      .withTimeWindow(Duration.between(startTime, time.instant(end)))
+      .withNumberOfDepartures(Integer.MAX_VALUE)
+      .withCancellationPolicy(CancellationPolicy.INCLUDE_CANCELLATIONS)
+      .withIncludeMovedCalls(true)
+      .withRespectTripEnds(true)
+      .withSingleCallTime(true)
+      .withTimeWindowEndExclusive(true)
+      .withStopCancellationsFromTripTimes(true);
   }
 
-  private List<String> find(StopCallsRequestBuilder request) {
+  private List<String> find(TripTimeOnDateRequestBuilder request) {
     return env
       .transitService()
-      .findStopCalls(request.build())
+      .findTripTimesOnDate(request.build())
       .stream()
-      .map(StopCallSearchTest::tripAndStop)
+      .map(TripTimeOnDateCallOptionsTest::tripAndStop)
       .toList();
   }
 

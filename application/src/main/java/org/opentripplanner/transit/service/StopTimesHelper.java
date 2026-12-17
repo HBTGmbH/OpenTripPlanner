@@ -15,6 +15,7 @@ import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Queue;
+import java.util.Set;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.opentripplanner.model.PickDrop;
@@ -26,6 +27,7 @@ import org.opentripplanner.transit.model.filter.transit.TripTimeOnDateMatcherFac
 import org.opentripplanner.transit.model.network.TripPattern;
 import org.opentripplanner.transit.model.site.StopLocation;
 import org.opentripplanner.transit.model.timetable.Timetable;
+import org.opentripplanner.transit.model.timetable.Trip;
 import org.opentripplanner.transit.model.timetable.TripTimes;
 import org.opentripplanner.utils.time.ServiceDateUtils;
 
@@ -64,6 +66,30 @@ public class StopTimesHelper {
     Comparator<TripTimeOnDate> sortOrder,
     @Nullable Matcher<TripTimeOnDate> tripTimeOnDateMatcher
   ) {
+    return stopTimesForStop(
+      stop,
+      startTime,
+      timeRange,
+      numberOfDeparturesPerPattern,
+      arrivalDeparture,
+      includeCancelledTrips,
+      sortOrder,
+      tripTimeOnDateMatcher,
+      SearchOptions.NONE
+    );
+  }
+
+  private List<StopTimesInPattern> stopTimesForStop(
+    StopLocation stop,
+    Instant startTime,
+    Duration timeRange,
+    int numberOfDeparturesPerPattern,
+    ArrivalDeparture arrivalDeparture,
+    boolean includeCancelledTrips,
+    Comparator<TripTimeOnDate> sortOrder,
+    @Nullable Matcher<TripTimeOnDate> tripTimeOnDateMatcher,
+    SearchOptions options
+  ) {
     if (numberOfDeparturesPerPattern <= 0) {
       return List.of();
     }
@@ -83,7 +109,8 @@ public class StopTimesHelper {
         arrivalDeparture,
         includeCancelledTrips,
         sortOrder,
-        tripTimeOnDateMatcher
+        tripTimeOnDateMatcher,
+        options
       );
 
       result.addAll(getStopTimesInPattern(pattern, pq));
@@ -94,15 +121,21 @@ public class StopTimesHelper {
 
   List<TripTimeOnDate> findTripTimesOnDate(TripTimeOnDateRequest request) {
     Matcher<TripTimeOnDate> matcher = TripTimeOnDateMatcherFactory.of(request);
+    var options = SearchOptions.of(request);
+    var sortOrder = request.singleCallTime()
+      ? callTimeOrder(request.arrivalDeparture(), options)
+      : request.sortOrder();
     Stream<TripTimeOnDate> tripTimes = request.serviceDateRanges().isEmpty()
-      ? findTripTimesInTimeWindow(request, matcher)
+      ? findTripTimesInTimeWindow(request, matcher, sortOrder, options)
       : findTripTimesInServiceDateRanges(request, matcher);
-    return tripTimes.sorted(request.sortOrder()).limit(request.numberOfDepartures()).toList();
+    return tripTimes.sorted(sortOrder).limit(request.numberOfDepartures()).toList();
   }
 
   private Stream<TripTimeOnDate> findTripTimesInTimeWindow(
     TripTimeOnDateRequest request,
-    Matcher<TripTimeOnDate> matcher
+    Matcher<TripTimeOnDate> matcher,
+    Comparator<TripTimeOnDate> sortOrder,
+    SearchOptions options
   ) {
     return request
       .stopLocations()
@@ -115,8 +148,9 @@ public class StopTimesHelper {
           request.numberOfDepartures(),
           request.arrivalDeparture(),
           request.cancellationPolicy().includesCancellations(),
-          request.sortOrder(),
-          matcher
+          sortOrder,
+          matcher,
+          options
         )
           .stream()
           .flatMap(st -> st.times.stream())
@@ -186,7 +220,7 @@ public class StopTimesHelper {
       for (int i = 0; i < stops.size(); i++) {
         StopLocation currStop = stops.get(i);
         if (currStop == stop) {
-          if (skipByPickUpDropOff(pattern, arrivalDeparture, i)) {
+          if (skipByPickUpDropOff(pattern, arrivalDeparture, i, SearchOptions.NONE)) {
             continue;
           }
           if (skipByStopCancellation(pattern, includeCancellations, i)) {
@@ -244,7 +278,8 @@ public class StopTimesHelper {
       arrivalDeparture,
       includeCancellations,
       TripTimeOnDate.compareByDeparture(),
-      null
+      null,
+      SearchOptions.NONE
     );
 
     return new ArrayList<>(pq);
@@ -274,7 +309,8 @@ public class StopTimesHelper {
     ArrivalDeparture arrivalDeparture,
     boolean includeCancellations,
     Comparator<TripTimeOnDate> sortOrder,
-    @Nullable Matcher<TripTimeOnDate> tripTimeOnDateMatcher
+    @Nullable Matcher<TripTimeOnDate> tripTimeOnDateMatcher,
+    SearchOptions options
   ) {
     ZoneId zoneId = transitService.getTimeZone();
 
@@ -318,11 +354,17 @@ public class StopTimesHelper {
       );
       var servicesRunning = transitService.getServiceCodesRunningForDate(serviceDate);
 
+      var window = new TimeWindow(
+        secondsSinceMidnight,
+        secondsSinceMidnight + timeRangeSeconds,
+        options.timeWindowEndExclusive()
+      );
+
       List<StopLocation> stops = pattern.getStops();
       for (int stopPos = 0; stopPos < stops.size(); stopPos++) {
         StopLocation currStop = stops.get(stopPos);
         if (currStop == stop) {
-          if (skipByPickUpDropOff(pattern, arrivalDeparture, stopPos)) {
+          if (skipByPickUpDropOff(pattern, arrivalDeparture, stopPos, options)) {
             continue;
           }
           if (skipByStopCancellation(pattern, includeCancellations, stopPos)) {
@@ -333,35 +375,39 @@ public class StopTimesHelper {
             if (!servicesRunning.contains(tripTimes.getServiceCode())) {
               continue;
             }
-            if (TripTimesHelper.skipByTripCancellationOrDeletion(tripTimes, includeCancellations)) {
-              continue;
-            }
-
-            boolean departureTimeInRange =
-              tripTimes.getDepartureTime(stopPos) >= secondsSinceMidnight &&
-              tripTimes.getDepartureTime(stopPos) <= secondsSinceMidnight + timeRangeSeconds;
-
-            boolean arrivalTimeInRange =
-              tripTimes.getArrivalTime(stopPos) >= secondsSinceMidnight &&
-              tripTimes.getArrivalTime(stopPos) <= secondsSinceMidnight + timeRangeSeconds;
-
-            // ARRIVAL: Arrival time has to be within range
-            // DEPARTURES: Departure time has to be within range
-            // BOTH: Either arrival time or departure time has to be within range
-            if (
-              (arrivalDeparture != ARRIVALS && departureTimeInRange) ||
-              (arrivalDeparture != DEPARTURES && arrivalTimeInRange)
+            TripTimeOnDate tripTimeOnDate;
+            if (tripTimes.isDeleted() && options.includeMovedCalls()) {
+              tripTimeOnDate = findMovedCall(
+                pattern,
+                stopPos,
+                tripTimes.getTrip(),
+                serviceDate,
+                serviceDateMidnight.toInstant(),
+                arrivalDeparture,
+                includeCancellations,
+                window,
+                options
+              );
+            } else if (
+              !TripTimesHelper.skipByTripCancellationOrDeletion(tripTimes, includeCancellations) &&
+              !skipByCanceledStopInTripTimes(tripTimes, stopPos, includeCancellations, options) &&
+              isInTimeWindow(tripTimes, pattern, stopPos, arrivalDeparture, window, options)
             ) {
-              var tripTimeOnDate = new TripTimeOnDate(
+              tripTimeOnDate = new TripTimeOnDate(
                 tripTimes,
                 stopPos,
                 pattern,
                 serviceDate,
                 serviceDateMidnight.toInstant()
               );
-              if (tripTimeOnDateMatcher == null || tripTimeOnDateMatcher.match(tripTimeOnDate)) {
-                pq.add(tripTimeOnDate);
-              }
+            } else {
+              continue;
+            }
+            if (
+              tripTimeOnDate != null &&
+              (tripTimeOnDateMatcher == null || tripTimeOnDateMatcher.match(tripTimeOnDate))
+            ) {
+              pq.add(tripTimeOnDate);
             }
           }
           // TODO Add back support for frequency entries
@@ -371,13 +417,116 @@ public class StopTimesHelper {
     return pq;
   }
 
+  /**
+   * Find the call of a trip that a real-time update moved from the given scheduled pattern to a
+   * new pattern, for example because of a platform change. Returns {@code null} if the trip was
+   * deleted rather than moved, if the call is at one of the requested stops in the new pattern
+   * (it is found there), or if the call in the new pattern is not of the requested type, canceled
+   * when cancellations are not included, or outside the time window.
+   */
+  @Nullable
+  private TripTimeOnDate findMovedCall(
+    TripPattern scheduledPattern,
+    int scheduledStopPos,
+    Trip trip,
+    LocalDate serviceDate,
+    Instant midnight,
+    ArrivalDeparture arrivalDeparture,
+    boolean includeCancellations,
+    TimeWindow window,
+    SearchOptions options
+  ) {
+    var pattern = transitService.findNewTripPatternForModifiedTrip(trip.getId(), serviceDate);
+    if (pattern == null) {
+      return null;
+    }
+    var tripTimes = transitService.findTimetable(pattern, serviceDate).getTripTimes(trip);
+    if (
+      tripTimes == null ||
+      TripTimesHelper.skipByTripCancellationOrDeletion(tripTimes, includeCancellations)
+    ) {
+      return null;
+    }
+    for (int stopPos = 0; stopPos < pattern.numberOfStops(); stopPos++) {
+      var call = new TripTimeOnDate(tripTimes, stopPos, pattern, serviceDate, midnight);
+      if (!call.isScheduledAt(scheduledPattern, scheduledStopPos)) {
+        continue;
+      }
+      if (
+        options.requestedStops().contains(call.getStop()) ||
+        skipByPickUpDropOff(pattern, arrivalDeparture, stopPos, options) ||
+        skipByStopCancellation(pattern, includeCancellations, stopPos) ||
+        skipByCanceledStopInTripTimes(tripTimes, stopPos, includeCancellations, options) ||
+        !isInTimeWindow(tripTimes, pattern, stopPos, arrivalDeparture, window, options)
+      ) {
+        return null;
+      }
+      return call;
+    }
+    return null;
+  }
+
+  /**
+   * ARRIVALS: the arrival time has to be within the window. DEPARTURES: the departure time has to
+   * be within the window. BOTH: either of them has to be within the window. With
+   * {@link SearchOptions#singleCallTime()}, the single time of the call has to be within it.
+   */
+  private static boolean isInTimeWindow(
+    TripTimes<?> tripTimes,
+    TripPattern pattern,
+    int stopPos,
+    ArrivalDeparture arrivalDeparture,
+    TimeWindow window,
+    SearchOptions options
+  ) {
+    if (options.singleCallTime()) {
+      return window.contains(
+        usesArrivalTime(pattern, stopPos, arrivalDeparture, options)
+          ? tripTimes.getArrivalTime(stopPos)
+          : tripTimes.getDepartureTime(stopPos)
+      );
+    }
+    return (
+      (arrivalDeparture != ARRIVALS && window.contains(tripTimes.getDepartureTime(stopPos))) ||
+      (arrivalDeparture != DEPARTURES && window.contains(tripTimes.getArrivalTime(stopPos)))
+    );
+  }
+
+  /**
+   * Sorts by the single time of a call, see {@link TripTimeOnDateRequest#singleCallTime()}. Calls
+   * at the same time are sorted by trip and stop position to get a stable order.
+   */
+  private static Comparator<TripTimeOnDate> callTimeOrder(
+    ArrivalDeparture arrivalDeparture,
+    SearchOptions options
+  ) {
+    return Comparator.comparingLong((TripTimeOnDate call) -> {
+      int time = usesArrivalTime(call.pattern(), call.getStopPosition(), arrivalDeparture, options)
+        ? call.getRealtimeArrival()
+        : call.getRealtimeDeparture();
+      return call.getServiceDayMidnight() + time;
+    })
+      .thenComparing(call -> call.getTrip().getId())
+      .thenComparingInt(TripTimeOnDate::getStopPosition);
+  }
+
+  private static boolean usesArrivalTime(
+    TripPattern pattern,
+    int stopPos,
+    ArrivalDeparture arrivalDeparture,
+    SearchOptions options
+  ) {
+    return arrivalDeparture == ARRIVALS || noPickup(pattern, stopPos, options);
+  }
+
   private static boolean skipByPickUpDropOff(
     TripPattern pattern,
     ArrivalDeparture arrivalDeparture,
-    int stopPos
+    int stopPos,
+    SearchOptions options
   ) {
-    boolean noPickup = pattern.getBoardType(stopPos).is(PickDrop.NONE);
-    boolean noDropoff = pattern.getAlightType(stopPos).is(PickDrop.NONE);
+    boolean noPickup = noPickup(pattern, stopPos, options);
+    boolean noDropoff = noDropoff(pattern, stopPos, options);
 
     if (noPickup && noDropoff) {
       return true;
@@ -391,6 +540,33 @@ public class StopTimesHelper {
     return false;
   }
 
+  private static boolean skipByCanceledStopInTripTimes(
+    TripTimes<?> tripTimes,
+    int stopPos,
+    boolean includeCancellations,
+    SearchOptions options
+  ) {
+    return (
+      options.stopCancellationsFromTripTimes() &&
+      !includeCancellations &&
+      tripTimes.isCanceledStop(stopPos)
+    );
+  }
+
+  private static boolean noPickup(TripPattern pattern, int stopPos, SearchOptions options) {
+    boolean lastStop = stopPos == pattern.numberOfStops() - 1;
+    return (
+      pattern.getBoardType(stopPos).is(PickDrop.NONE) || (options.respectTripEnds() && lastStop)
+    );
+  }
+
+  private static boolean noDropoff(TripPattern pattern, int stopPos, SearchOptions options) {
+    boolean firstStop = stopPos == 0;
+    return (
+      pattern.getAlightType(stopPos).is(PickDrop.NONE) || (options.respectTripEnds() && firstStop)
+    );
+  }
+
   private static boolean skipByStopCancellation(
     TripPattern pattern,
     boolean includeCancelled,
@@ -400,5 +576,45 @@ public class StopTimesHelper {
     boolean dropOffCancelled = pattern.getAlightType(stopPos).is(PickDrop.CANCELLED);
 
     return (pickupCancelled || dropOffCancelled) && !includeCancelled;
+  }
+
+  /** A time window in seconds since the start of a service date. */
+  private record TimeWindow(int start, int end, boolean endExclusive) {
+    boolean contains(int time) {
+      return time >= start && (endExclusive ? time < end : time <= end);
+    }
+  }
+
+  /**
+   * The options of a {@link TripTimeOnDateRequest} that change which calls the time-window search
+   * finds. {@link #NONE} keeps the behaviour of the {@code stoptimes} lookups.
+   */
+  private record SearchOptions(
+    Set<StopLocation> requestedStops,
+    boolean includeMovedCalls,
+    boolean respectTripEnds,
+    boolean singleCallTime,
+    boolean timeWindowEndExclusive,
+    boolean stopCancellationsFromTripTimes
+  ) {
+    static final SearchOptions NONE = new SearchOptions(
+      Set.of(),
+      false,
+      false,
+      false,
+      false,
+      false
+    );
+
+    static SearchOptions of(TripTimeOnDateRequest request) {
+      return new SearchOptions(
+        request.stopLocations(),
+        request.includeMovedCalls(),
+        request.respectTripEnds(),
+        request.singleCallTime(),
+        request.timeWindowEndExclusive(),
+        request.stopCancellationsFromTripTimes()
+      );
+    }
   }
 }

@@ -35,8 +35,8 @@ import org.opentripplanner.routing.alertpatch.EntitySelector.StopAndRoute;
 import org.opentripplanner.routing.alertpatch.TransitAlert;
 import org.opentripplanner.routing.services.TransitAlertService;
 import org.opentripplanner.transit.api.request.CancellationPolicy;
-import org.opentripplanner.transit.api.request.StopCallsRequest;
-import org.opentripplanner.transit.api.request.StopCallsRequestBuilder;
+import org.opentripplanner.transit.api.request.TripTimeOnDateRequest;
+import org.opentripplanner.transit.api.request.TripTimeOnDateRequestBuilder;
 import org.opentripplanner.transit.model.framework.AbstractTransitEntity;
 import org.opentripplanner.transit.model.network.Route;
 import org.opentripplanner.transit.model.network.TripPattern;
@@ -143,31 +143,43 @@ public class StopImpl implements GraphQLDataFetchers.GraphQLStop {
     return environment -> {
       var args = new GraphQLTypes.GraphQLStopCallsArgs(environment.getArguments());
       Collection<StopLocation> stops = getValue(environment, List::of, Station::getChildStops);
-      var request = StopCallsRequest.of(
-        stops,
-        args.getGraphQLStartTime().toInstant(),
-        args.getGraphQLEndTime().toInstant()
-      )
+      var startTime = args.getGraphQLStartTime().toInstant();
+      var endTime = args.getGraphQLEndTime().toInstant();
+      if (endTime.isBefore(startTime)) {
+        throw new InvalidInputException(
+          "The end time must not be before the start time: %s < %s".formatted(endTime, startTime)
+        );
+      }
+      var request = TripTimeOnDateRequest.of(stops)
+        .withTime(startTime)
+        .withTimeWindow(Duration.between(startTime, endTime))
         .withArrivalDeparture(ArrivalDepartureMapper.map(args.getGraphQLArrivalDeparture()))
         .withCancellationPolicy(
           Boolean.FALSE.equals(args.getGraphQLIncludeCanceled())
             ? CancellationPolicy.NO_CANCELLATIONS
             : CancellationPolicy.INCLUDE_CANCELLATIONS
-        );
-      if (args.getGraphQLNumberOfCalls() != null) {
-        request.withNumberOfCalls(args.getGraphQLNumberOfCalls());
-      }
+        )
+        .withNumberOfDepartures(
+          args.getGraphQLNumberOfCalls() == null
+            ? Integer.MAX_VALUE
+            : args.getGraphQLNumberOfCalls()
+        )
+        .withIncludeMovedCalls(true)
+        .withRespectTripEnds(true)
+        .withSingleCallTime(true)
+        .withTimeWindowEndExclusive(true)
+        .withStopCancellationsFromTripTimes(true);
       return new ApiTransitService(getTransitService(environment)).findStopCalls(
-        buildStopCallsRequest(request)
+        buildRequest(request)
       );
     };
   }
 
   /**
-   * The request validates the time window and the number of calls. An invalid value is an error
-   * in the client's input, not in OTP.
+   * The request validates the number of calls. An invalid value is an error in the client's
+   * input, not in OTP.
    */
-  private static StopCallsRequest buildStopCallsRequest(StopCallsRequestBuilder request) {
+  private static TripTimeOnDateRequest buildRequest(TripTimeOnDateRequestBuilder request) {
     try {
       return request.build();
     } catch (IllegalArgumentException e) {

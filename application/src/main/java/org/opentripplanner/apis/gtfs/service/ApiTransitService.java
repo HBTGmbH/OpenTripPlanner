@@ -16,7 +16,6 @@ import org.opentripplanner.core.model.time.TimePeriod;
 import org.opentripplanner.model.TripTimeOnDate;
 import org.opentripplanner.model.plan.Leg;
 import org.opentripplanner.transit.api.request.CancellationPolicy;
-import org.opentripplanner.transit.api.request.StopCallsRequest;
 import org.opentripplanner.transit.api.request.TripTimeOnDateRequest;
 import org.opentripplanner.transit.model.network.TripPattern;
 import org.opentripplanner.transit.model.site.StopLocation;
@@ -130,9 +129,9 @@ public class ApiTransitService {
    * board. Each call is paired with the {@link TripOnServiceDate} it belongs to, which is
    * synthesized when no real one exists.
    */
-  public List<StopCallOnTripOnServiceDate> findStopCalls(StopCallsRequest request) {
+  public List<StopCallOnTripOnServiceDate> findStopCalls(TripTimeOnDateRequest request) {
     return transitService
-      .findStopCalls(request)
+      .findTripTimesOnDate(request)
       .stream()
       .map(this::mapToStopCallOnTripOnServiceDate)
       .toList();
