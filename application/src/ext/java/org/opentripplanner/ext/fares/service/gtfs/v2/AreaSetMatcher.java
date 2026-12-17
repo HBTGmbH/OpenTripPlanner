@@ -6,18 +6,16 @@ import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
-import java.util.stream.Stream;
 import org.opentripplanner.core.model.id.FeedScopedId;
 import org.opentripplanner.ext.fares.model.AreaSet;
 import org.opentripplanner.ext.fares.model.AreaSetConditions;
 import org.opentripplanner.ext.fares.model.FareLegRule;
-import org.opentripplanner.model.plan.TransitLeg;
 import org.opentripplanner.transit.model.site.StopLocation;
 
 /**
  * Matches the area set predicates of the
  * <a href="https://docs.google.com/document/d/1aF7huR6f_Dw-6Cxnu6QFBKfjEoDmPJcwOLk2nv2KVHM">
- * GTFS-Fares v2 area set predicates proposal</a> against all the stops of a leg.
+ * GTFS-Fares v2 area set predicates proposal</a> against all the stops of an effective fare leg.
  */
 class AreaSetMatcher {
 
@@ -27,12 +25,12 @@ class AreaSetMatcher {
     this.stopAreas = ImmutableMultimap.copyOf(stopAreas);
   }
 
-  boolean matches(TransitLeg leg, FareLegRule rule) {
+  boolean matches(EffectiveFareLeg leg, FareLegRule rule) {
     var conditions = rule.areaSetConditions();
     if (conditions.isEmpty()) {
       return true;
     }
-    var stops = stops(leg);
+    var stops = leg.stops();
     var visited = new HashSet<FeedScopedId>();
     stops.forEach(s -> visited.addAll(stopAreas.get(s.getId())));
     return matches(conditions, stops, visited);
@@ -62,16 +60,5 @@ class AreaSetMatcher {
 
   private boolean allStopsIn(AreaSet set, Collection<StopLocation> stops) {
     return stops.stream().allMatch(s -> set.containsAnyOf(stopAreas.get(s.getId())));
-  }
-
-  private static List<StopLocation> stops(TransitLeg leg) {
-    var intermediate = leg.listIntermediateStops();
-    var between =
-      intermediate == null
-        ? Stream.<StopLocation>empty()
-        : intermediate.stream().map(arrival -> arrival.place.stop);
-    return Stream.of(Stream.of(leg.from().stop), between, Stream.of(leg.to().stop))
-      .flatMap(s -> s)
-      .toList();
   }
 }

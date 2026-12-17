@@ -15,6 +15,7 @@ public final class FareRulesData {
   private final List<FareRule> fareRules;
   private final List<FareLegRule> fareLegRules;
   private final List<FareTransferRule> fareTransferRules;
+  private final List<FareLegJoinRule> fareLegJoinRules = new ArrayList<>();
   private final Multimap<FeedScopedId, FeedScopedId> stopAreas;
   private final SetMultimap<FeedScopedId, LocalDate> serviceIdsToServiceDates;
 
@@ -76,6 +77,10 @@ public final class FareRulesData {
 
   public List<FareTransferRule> fareTransferRules() {
     return fareTransferRules;
+  }
+
+  public List<FareLegJoinRule> fareLegJoinRules() {
+    return fareLegJoinRules;
   }
 
   public Multimap<FeedScopedId, FeedScopedId> stopAreas() {

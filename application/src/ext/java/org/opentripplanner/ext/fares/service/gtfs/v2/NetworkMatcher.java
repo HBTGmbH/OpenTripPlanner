@@ -7,8 +7,6 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import org.opentripplanner.core.model.id.FeedScopedId;
 import org.opentripplanner.ext.fares.model.FareLegRule;
-import org.opentripplanner.model.plan.TransitLeg;
-import org.opentripplanner.transit.model.framework.AbstractTransitEntity;
 
 /**
  * Matches based on the semantics of the GTFS fare column network_id.
@@ -27,14 +25,8 @@ class NetworkMatcher {
    * Get the fare products that match the network_id. If the network id of the product is null, the
    * result depends on the presence/absence of other rules with that network id.
    */
-  boolean matchesNetworkId(TransitLeg leg, FareLegRule rule) {
-    var routesNetworkIds = leg
-      .route()
-      .getGroupsOfRoutes()
-      .stream()
-      .map(AbstractTransitEntity::getId)
-      .filter(Objects::nonNull)
-      .toList();
+  boolean matchesNetworkId(EffectiveFareLeg leg, FareLegRule rule) {
+    var routesNetworkIds = leg.networkIds();
 
     if (priorityMatcher.feedContainsRulePriority(rule.feedId())) {
       return rule.networkId() == null || routesNetworkIds.contains(rule.networkId());

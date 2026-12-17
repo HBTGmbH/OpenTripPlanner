@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import org.opentripplanner.core.model.id.FeedScopedId;
 import org.opentripplanner.ext.fares.model.FareAttribute;
+import org.opentripplanner.ext.fares.model.FareLegJoinRule;
 import org.opentripplanner.ext.fares.model.FareLegRule;
 import org.opentripplanner.ext.fares.model.FareRule;
 import org.opentripplanner.ext.fares.model.FareRuleSet;
@@ -38,6 +39,7 @@ public class GtfsFareServiceFactory implements FareServiceFactory {
 
   protected final List<FareLegRule> fareLegRules = new ArrayList<>();
   protected final List<FareTransferRule> fareTransferRules = new ArrayList<>();
+  protected final List<FareLegJoinRule> fareLegJoinRules = new ArrayList<>();
 
   // mapping the stop ids to area ids. one stop can be in several areas.
   protected final Multimap<FeedScopedId, FeedScopedId> stopAreas = ArrayListMultimap.create();
@@ -51,6 +53,7 @@ public class GtfsFareServiceFactory implements FareServiceFactory {
     var faresV2Service = GtfsFaresV2Service.of()
       .withLegRules(fareLegRules)
       .withTransferRules(fareTransferRules)
+      .withJoinRules(fareLegJoinRules)
       .withStopAreas(stopAreas)
       .withServiceIds(serviceDates)
       .build();
@@ -63,6 +66,7 @@ public class GtfsFareServiceFactory implements FareServiceFactory {
     this.serviceDates.putAll(fareRulesData.timeframeServiceIds());
     this.fareLegRules.addAll(fareRulesData.fareLegRules());
     this.fareTransferRules.addAll(fareRulesData.fareTransferRules());
+    this.fareLegJoinRules.addAll(fareRulesData.fareLegJoinRules());
     this.stopAreas.putAll(fareRulesData.stopAreas());
   }
 

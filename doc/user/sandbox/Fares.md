@@ -70,7 +70,23 @@ OTP also supports these extensions of the proposal:
 
 A rule that refers to an area set that `area_sets.txt` does not define is dropped with an
 `UnknownAreaSetId` issue, since ignoring the predicate would make the rule match more legs.
-`fare_leg_join_rules.txt` is not supported yet, so the predicates only see single legs.
+The predicates see all stops of an effective fare leg, so they also work across legs that
+`fare_leg_join_rules.txt` joins.
+
+### Fare leg join rules
+
+OTP reads `fare_leg_join_rules.txt`. Consecutive transit legs whose transfer matches a join rule are
+priced as one effective fare leg against `fare_leg_rules.txt`, and all of them get its offers:
+
+- The first leg must use `from_network_id`, the second `to_network_id`.
+- With `from_stop_id` and `to_stop_id`, the first leg must end at that stop or station and the
+  second start at that stop or station. Without them, both legs must meet at the same station (or
+  stop, if it has no station).
+- A chain of transfers that each match a rule becomes one effective fare leg.
+- As in the GTFS reference, the first leg determines the departure area and time, the last leg the
+  arrival area and time, and a rule's `network_id` must be the network of every leg.
+
+`fare_transfer_rules.txt` still evaluates the individual legs.
 
 ## Custom fare calculators
 

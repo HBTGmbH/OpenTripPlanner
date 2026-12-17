@@ -16,6 +16,7 @@ import org.opentripplanner.ext.fares.model.FareRulesData;
 import org.opentripplanner.framework.application.OTPFeature;
 import org.opentripplanner.graph_builder.issue.api.DataImportIssueStore;
 import org.opentripplanner.gtfs.model.AreaSetElement;
+import org.opentripplanner.gtfs.model.FareLegJoinRuleElement;
 import org.opentripplanner.model.impl.TransitDataImportBuilder;
 import org.opentripplanner.transit.model.site.RegularStop;
 import org.opentripplanner.transit.model.site.Station;
@@ -79,6 +80,8 @@ public class GTFSToTransitDataImportMapper {
   private final FareLegRuleMapper fareLegRuleMapper;
 
   private final AreaSetMapper areaSetMapper;
+
+  private final FareLegJoinRuleMapper fareLegJoinRuleMapper;
 
   private final FareTransferRuleMapper fareTransferRuleMapper;
 
@@ -169,6 +172,7 @@ public class GTFSToTransitDataImportMapper {
     fareProductMapper = new FareProductMapper(idFactory);
     timeframeMapper = new TimeframeMapper(idFactory);
     areaSetMapper = new AreaSetMapper(idFactory);
+    fareLegJoinRuleMapper = new FareLegJoinRuleMapper(idFactory, issueStore);
     fareLegRuleMapper = new FareLegRuleMapper(
       idFactory,
       fareProductMapper,
@@ -238,6 +242,9 @@ public class GTFSToTransitDataImportMapper {
     fareRulesBuilder
       .fareTransferRules()
       .addAll(fareTransferRuleMapper.map(data.getAllFareTransferRules()));
+    fareRulesBuilder
+      .fareLegJoinRules()
+      .addAll(fareLegJoinRuleMapper.map(data.getAllEntitiesForType(FareLegJoinRuleElement.class)));
     fareRulesBuilder.stopAreas().putAll(stopAreaMapper.map(data.getAllStopAreaElements()));
 
     tripSegmentMapper.map(data.getAllTripSegments(), builder.getStopTimesSortedByTrip());

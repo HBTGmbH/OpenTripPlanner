@@ -21,6 +21,7 @@ import org.opentripplanner.datastore.api.CompositeDataSource;
 import org.opentripplanner.framework.application.OTPFeature;
 import org.opentripplanner.gtfs.config.GtfsFeedParameters;
 import org.opentripplanner.gtfs.model.AreaSetElement;
+import org.opentripplanner.gtfs.model.FareLegJoinRuleElement;
 import org.opentripplanner.gtfs.model.FareLegRuleAreaSetExtension;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -36,7 +37,8 @@ public final class GtfsBundle {
     RiderCategory.class,
     RouteNetworkAssignment.class,
     StopAreaElement.class,
-    AreaSetElement.class
+    AreaSetElement.class,
+    FareLegJoinRuleElement.class
   );
 
   private static final Logger LOG = LoggerFactory.getLogger(GtfsBundle.class);
@@ -123,6 +125,7 @@ public final class GtfsBundle {
     reader.setInternStrings(true);
     reader.setDefaultAgencyId(getFeedId());
     registerAreaSetPredicates(reader);
+    registerFareLegJoinRules(reader);
 
     dao.open();
     for (Class<?> entityClass : reader.getEntityClasses()) {
@@ -147,6 +150,13 @@ public final class GtfsBundle {
       FareLegRuleAreaSetExtension.class
     );
     reader.getEntityClasses().add(AreaSetElement.class);
+  }
+
+  /**
+   * Reads {@code fare_leg_join_rules.txt}, which OneBusAway does not know.
+   */
+  private static void registerFareLegJoinRules(GtfsReader reader) {
+    reader.getEntityClasses().add(FareLegJoinRuleElement.class);
   }
 
   /**

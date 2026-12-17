@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.opentripplanner.core.model.id.FeedScopedId;
+import org.opentripplanner.ext.fares.model.FareLegJoinRule;
 import org.opentripplanner.ext.fares.model.FareLegRule;
 import org.opentripplanner.ext.fares.model.FareTransferRule;
 import org.opentripplanner.model.fare.FareOffer;
@@ -19,10 +20,12 @@ import org.opentripplanner.utils.collection.ListUtils;
 public final class GtfsFaresV2Service implements Serializable {
 
   private final FareLookupService lookup;
+  private final LegJoiner legJoiner;
 
   GtfsFaresV2Service(
     List<FareLegRule> legRules,
     List<FareTransferRule> fareTransferRules,
+    List<FareLegJoinRule> joinRules,
     Multimap<FeedScopedId, FeedScopedId> stopAreas,
     Multimap<FeedScopedId, LocalDate> serviceDatesForServiceId,
     FreeTransferEligibility freeTransferMatchPredicate
@@ -34,6 +37,7 @@ public final class GtfsFaresV2Service implements Serializable {
       serviceDatesForServiceId,
       freeTransferMatchPredicate
     );
+    this.legJoiner = new LegJoiner(joinRules);
   }
 
   public static GtfsFaresV2ServiceBuilder of() {
@@ -43,15 +47,16 @@ public final class GtfsFaresV2Service implements Serializable {
   public FareResult calculateFares(Itinerary itinerary) {
     var offerContainer = new LegOfferContainer();
     var transitLegs = itinerary.listTransitLegs();
-    // individual legs
-    transitLegs.forEach(leg -> {
+    // effective fare legs: single legs, or legs that fare_leg_join_rules.txt joins and that share
+    // the offers
+    legJoiner.join(transitLegs).forEach(effectiveLeg -> {
       Set<LegOffer> legOffers = lookup
-        .legRules(leg)
+        .legRules(effectiveLeg)
         .stream()
         .flatMap(r -> r.fareProducts().stream())
-        .map(fp -> LegOffer.of(FareOffer.of(leg.startTime(), fp)))
+        .map(fp -> LegOffer.of(FareOffer.of(effectiveLeg.startTime(), fp)))
         .collect(Collectors.toUnmodifiableSet());
-      offerContainer.addToLeg(leg, legOffers);
+      effectiveLeg.legs().forEach(leg -> offerContainer.addToLeg(leg, legOffers));
     });
 
     // add transfers for subsections of the itinerary
