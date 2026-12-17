@@ -5,6 +5,7 @@ import java.io.InputStream;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.onebusaway.csv_entities.CsvInputSource;
+import org.onebusaway.csv_entities.schema.DefaultEntitySchemaFactory;
 import org.onebusaway.gtfs.impl.GtfsRelationalDaoImpl;
 import org.onebusaway.gtfs.model.Area;
 import org.onebusaway.gtfs.model.FareLegRule;
@@ -19,6 +20,8 @@ import org.onebusaway.gtfs.services.GtfsRelationalDao;
 import org.opentripplanner.datastore.api.CompositeDataSource;
 import org.opentripplanner.framework.application.OTPFeature;
 import org.opentripplanner.gtfs.config.GtfsFeedParameters;
+import org.opentripplanner.gtfs.model.AreaSetElement;
+import org.opentripplanner.gtfs.model.FareLegRuleAreaSetExtension;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -32,7 +35,8 @@ public final class GtfsBundle {
     FareTransferRule.class,
     RiderCategory.class,
     RouteNetworkAssignment.class,
-    StopAreaElement.class
+    StopAreaElement.class,
+    AreaSetElement.class
   );
 
   private static final Logger LOG = LoggerFactory.getLogger(GtfsBundle.class);
@@ -118,6 +122,7 @@ public final class GtfsBundle {
     reader.setEntityStore(dao);
     reader.setInternStrings(true);
     reader.setDefaultAgencyId(getFeedId());
+    registerAreaSetPredicates(reader);
 
     dao.open();
     for (Class<?> entityClass : reader.getEntityClasses()) {
@@ -130,6 +135,18 @@ public final class GtfsBundle {
     }
     dao.close();
     return dao;
+  }
+
+  /**
+   * Reads {@code area_sets.txt} and the extra {@code fare_leg_rules.txt} columns of the GTFS-Fares
+   * v2 area set predicates proposal, which OneBusAway does not know.
+   */
+  private static void registerAreaSetPredicates(GtfsReader reader) {
+    ((DefaultEntitySchemaFactory) reader.getEntitySchemaFactory()).addExtension(
+      FareLegRule.class,
+      FareLegRuleAreaSetExtension.class
+    );
+    reader.getEntityClasses().add(AreaSetElement.class);
   }
 
   /**

@@ -15,6 +15,7 @@ import org.opentripplanner.core.model.id.FeedScopedId;
 import org.opentripplanner.ext.fares.model.FareRulesData;
 import org.opentripplanner.framework.application.OTPFeature;
 import org.opentripplanner.graph_builder.issue.api.DataImportIssueStore;
+import org.opentripplanner.gtfs.model.AreaSetElement;
 import org.opentripplanner.model.impl.TransitDataImportBuilder;
 import org.opentripplanner.transit.model.site.RegularStop;
 import org.opentripplanner.transit.model.site.Station;
@@ -76,6 +77,8 @@ public class GTFSToTransitDataImportMapper {
   private final TimeframeMapper timeframeMapper;
 
   private final FareLegRuleMapper fareLegRuleMapper;
+
+  private final AreaSetMapper areaSetMapper;
 
   private final FareTransferRuleMapper fareTransferRuleMapper;
 
@@ -165,10 +168,12 @@ public class GTFSToTransitDataImportMapper {
     fareRuleMapper = new FareRuleMapper(routeMapper, fareAttributeMapper);
     fareProductMapper = new FareProductMapper(idFactory);
     timeframeMapper = new TimeframeMapper(idFactory);
+    areaSetMapper = new AreaSetMapper(idFactory);
     fareLegRuleMapper = new FareLegRuleMapper(
       idFactory,
       fareProductMapper,
       timeframeMapper,
+      areaSetMapper,
       issueStore
     );
     fareTransferRuleMapper = new FareTransferRuleMapper(idFactory, fareProductMapper);
@@ -227,6 +232,7 @@ public class GTFSToTransitDataImportMapper {
     // a fare rule or a fare transfer rule, that's why this is not added to the builder
     fareProductMapper.map(data.getAllFareProducts());
     timeframeMapper.map(data.getAllTimeframes());
+    areaSetMapper.map(data.getAllEntitiesForType(AreaSetElement.class));
 
     fareRulesBuilder.fareLegRules().addAll(fareLegRuleMapper.map(data.getAllFareLegRules()));
     fareRulesBuilder

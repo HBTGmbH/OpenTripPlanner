@@ -24,6 +24,8 @@ public class FareLegRuleBuilder {
 
   Collection<Timeframe> fromTimeframes = List.of();
   Collection<Timeframe> toTimeframes = List.of();
+  AreaSetConditions areaSetConditions = AreaSetConditions.NONE;
+  boolean bidirectional = false;
 
   public FareLegRuleBuilder(FeedScopedId id, Collection<FareProduct> products) {
     this.id = id;
@@ -67,6 +69,16 @@ public class FareLegRuleBuilder {
 
   public FareLegRuleBuilder withToTimeframes(Collection<Timeframe> timeFrames) {
     this.toTimeframes = timeFrames;
+    return this;
+  }
+
+  public FareLegRuleBuilder withAreaSetConditions(AreaSetConditions areaSetConditions) {
+    this.areaSetConditions = areaSetConditions;
+    return this;
+  }
+
+  public FareLegRuleBuilder withBidirectional(boolean bidirectional) {
+    this.bidirectional = bidirectional;
     return this;
   }
 
