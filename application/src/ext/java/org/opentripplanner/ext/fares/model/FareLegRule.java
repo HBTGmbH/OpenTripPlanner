@@ -45,6 +45,10 @@ public final class FareLegRule implements Serializable {
   @Nullable
   private final Collection<Timeframe> toTimeframes;
 
+  private final AreaSetConditions areaSetConditions;
+
+  private final boolean bidirectional;
+
   public FareLegRule(FareLegRuleBuilder builder) {
     if (builder.fareProducts.isEmpty()) {
       throw new IllegalArgumentException("fareProducts must contain at least one value");
@@ -61,6 +65,8 @@ public final class FareLegRule implements Serializable {
     // for serialization purposes, make sure that they are immutable lists
     this.fromTimeframes = List.copyOf(builder.fromTimeframes);
     this.toTimeframes = List.copyOf(builder.toTimeframes);
+    this.areaSetConditions = Objects.requireNonNull(builder.areaSetConditions);
+    this.bidirectional = builder.bidirectional;
   }
 
   public String feedId() {
@@ -124,6 +130,21 @@ public final class FareLegRule implements Serializable {
   }
 
   /**
+   * The area set predicates of the rule. {@link AreaSetConditions#NONE} if it has none.
+   */
+  public AreaSetConditions areaSetConditions() {
+    return areaSetConditions;
+  }
+
+  /**
+   * If true, the rule also matches a leg from {@link #toAreaId()} to {@link #fromAreaId()}, with
+   * the same area set predicates. This is an extension of the area set predicates proposal.
+   */
+  public boolean isBidirectional() {
+    return bidirectional;
+  }
+
+  /**
    * The set of the service ids of all timeframes in this rule.
    */
   public Set<FeedScopedId> listTimeframeServiceIds() {
@@ -151,7 +172,9 @@ public final class FareLegRule implements Serializable {
       Objects.equals(this.fareProducts, that.fareProducts) &&
       Objects.equals(this.priority, that.priority) &&
       Objects.equals(this.fromTimeframes, that.fromTimeframes) &&
-      Objects.equals(this.toTimeframes, that.toTimeframes)
+      Objects.equals(this.toTimeframes, that.toTimeframes) &&
+      Objects.equals(this.areaSetConditions, that.areaSetConditions) &&
+      this.bidirectional == that.bidirectional
     );
   }
 
@@ -167,7 +190,9 @@ public final class FareLegRule implements Serializable {
       fareProducts,
       priority,
       fromTimeframes,
-      toTimeframes
+      toTimeframes,
+      areaSetConditions,
+      bidirectional
     );
   }
 

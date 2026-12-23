@@ -9,6 +9,7 @@ import java.time.LocalDate;
 import java.util.Arrays;
 import java.util.List;
 import org.opentripplanner.core.model.id.FeedScopedId;
+import org.opentripplanner.ext.fares.model.FareLegJoinRule;
 import org.opentripplanner.ext.fares.model.FareLegRule;
 import org.opentripplanner.ext.fares.model.FareTransferRule;
 
@@ -16,6 +17,7 @@ public class GtfsFaresV2ServiceBuilder {
 
   private List<FareLegRule> legRules = List.of();
   private List<FareTransferRule> fareTransferRules = List.of();
+  private List<FareLegJoinRule> joinRules = List.of();
   private Multimap<FeedScopedId, FeedScopedId> stopAreas = ImmutableMultimap.of();
   private Multimap<FeedScopedId, LocalDate> serviceDatesForServiceId = HashMultimap.create();
   private FreeTransferEligibility freeTransferElibility = DEFAULT_FREE_TRANSFER_MATCH_PREDICATE;
@@ -36,6 +38,15 @@ public class GtfsFaresV2ServiceBuilder {
 
   public GtfsFaresV2ServiceBuilder withTransferRules(FareTransferRule... fareTransferRules) {
     return withTransferRules(Arrays.stream(fareTransferRules).toList());
+  }
+
+  public GtfsFaresV2ServiceBuilder withJoinRules(List<FareLegJoinRule> joinRules) {
+    this.joinRules = joinRules;
+    return this;
+  }
+
+  public GtfsFaresV2ServiceBuilder withJoinRules(FareLegJoinRule... joinRules) {
+    return withJoinRules(Arrays.stream(joinRules).toList());
   }
 
   public GtfsFaresV2ServiceBuilder withStopAreas(Multimap<FeedScopedId, FeedScopedId> stopAreas) {
@@ -66,6 +77,7 @@ public class GtfsFaresV2ServiceBuilder {
     return new GtfsFaresV2Service(
       legRules,
       fareTransferRules,
+      joinRules,
       stopAreas,
       serviceDatesForServiceId,
       freeTransferElibility

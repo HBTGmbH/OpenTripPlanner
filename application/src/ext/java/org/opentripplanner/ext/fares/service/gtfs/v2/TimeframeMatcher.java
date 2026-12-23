@@ -31,6 +31,12 @@ class TimeframeMatcher {
   /// - The leg's departure time falls within at least one of the rule's from timeframes, AND
   /// - The leg's arrival time falls within at least one of the rule's to timeframes
   boolean matchesTimeframes(TransitLeg leg, FareLegRule rule) {
+    return matchesTimeframes(EffectiveFareLeg.of(leg), rule);
+  }
+
+  /// For an effective fare leg of several legs, the first leg determines the departure time and
+  /// the last leg the arrival time.
+  boolean matchesTimeframes(EffectiveFareLeg leg, FareLegRule rule) {
     var fromTimeframes = rule.fromTimeframes();
     var toTimeframes = rule.toTimeframes();
 
@@ -41,10 +47,10 @@ class TimeframeMatcher {
 
     // Check from timeframes (departure time)
     var fromMatches =
-      fromTimeframes.isEmpty() || matchesAnyTimeframe(leg.start().scheduledTime(), fromTimeframes);
+      fromTimeframes.isEmpty() || matchesAnyTimeframe(leg.scheduledStartTime(), fromTimeframes);
 
     var toMatches =
-      toTimeframes.isEmpty() || matchesAnyTimeframe(leg.end().scheduledTime(), toTimeframes);
+      toTimeframes.isEmpty() || matchesAnyTimeframe(leg.scheduledEndTime(), toTimeframes);
 
     return fromMatches && toMatches;
   }

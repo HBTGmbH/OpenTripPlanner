@@ -10,12 +10,14 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.opentripplanner.core.model.id.FeedScopedId;
 import org.opentripplanner.ext.fares.model.FareLegRule;
 import org.opentripplanner.transit.model.site.StopLocation;
 
 /**
- * Matches the GTFS fares column from_area_id and to_area_id.
+ * Matches the GTFS fares column from_area_id and to_area_id, and the is_bidirectional extension of
+ * the area set predicates proposal.
  */
 class AreaMatcher {
 
@@ -31,16 +33,34 @@ class AreaMatcher {
   ) {
     this.priorityMatcher = priorityMatcher;
     this.stopAreas = ImmutableMultimap.copyOf(stopAreas);
-    this.fromAreasWithRules = findAreasWithRules(rules, FareLegRule::fromAreaId);
-    this.toAreasWithRules = findAreasWithRules(rules, FareLegRule::toAreaId);
+    this.fromAreasWithRules = findAreasWithRules(
+      rules,
+      FareLegRule::fromAreaId,
+      FareLegRule::toAreaId
+    );
+    this.toAreasWithRules = findAreasWithRules(
+      rules,
+      FareLegRule::toAreaId,
+      FareLegRule::fromAreaId
+    );
   }
 
-  boolean matchesFromArea(StopLocation stop, FeedScopedId areaId) {
-    return matches(stop, areaId, fromAreasWithRules);
+  /**
+   * Does the leg from {@code from} to {@code to} match the rule's from and to area? A
+   * bidirectional rule also matches the opposite direction.
+   */
+  boolean matchesAreas(StopLocation from, StopLocation to, FareLegRule rule) {
+    return (
+      matchesInDirection(from, to, rule) ||
+      (rule.isBidirectional() && matchesInDirection(to, from, rule))
+    );
   }
 
-  boolean matchesToArea(StopLocation stop, FeedScopedId areaId) {
-    return matches(stop, areaId, toAreasWithRules);
+  private boolean matchesInDirection(StopLocation from, StopLocation to, FareLegRule rule) {
+    return (
+      matches(from, rule.fromAreaId(), fromAreasWithRules) &&
+      matches(to, rule.toAreaId(), toAreasWithRules)
+    );
   }
 
   private boolean matches(
@@ -59,10 +79,23 @@ class AreaMatcher {
     }
   }
 
+  /**
+   * The areas that rules use in one position. A bidirectional rule also uses its other area in
+   * that position.
+   */
   private static Set<FeedScopedId> findAreasWithRules(
     Collection<FareLegRule> legRules,
-    Function<FareLegRule, FeedScopedId> getArea
+    Function<FareLegRule, FeedScopedId> getArea,
+    Function<FareLegRule, FeedScopedId> getOppositeArea
   ) {
-    return legRules.stream().map(getArea).filter(Objects::nonNull).collect(Collectors.toSet());
+    return legRules
+      .stream()
+      .flatMap(r ->
+        r.isBidirectional()
+          ? Stream.of(getArea.apply(r), getOppositeArea.apply(r))
+          : Stream.of(getArea.apply(r))
+      )
+      .filter(Objects::nonNull)
+      .collect(Collectors.toSet());
   }
 }

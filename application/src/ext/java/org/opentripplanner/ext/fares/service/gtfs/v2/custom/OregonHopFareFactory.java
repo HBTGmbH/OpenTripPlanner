@@ -444,6 +444,7 @@ public class OregonHopFareFactory extends GtfsFareServiceFactory {
     var faresV2Service = GtfsFaresV2Service.of()
       .withLegRules(this.fareLegRules)
       .withTransferRules(this.fareTransferRules)
+      .withJoinRules(this.fareLegJoinRules)
       .withStopAreas(this.stopAreas)
       .withServiceIds(this.serviceDates)
       .withFreeTransferMatchPredicate(TransferRules.transferEligibility())

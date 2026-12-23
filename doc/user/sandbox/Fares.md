@@ -44,6 +44,50 @@ To enable Fares V2 support, add the following to `otp-config.json`:
 A full list of the fields that OTP supports is available in the
 [Fares V2 Adoption Google Sheet](https://docs.google.com/spreadsheets/d/1jpKjz6MbCD2XPhmIP11EDi-P2jMh7x2k-oHS-pLf2vI).
 
+### Area set predicates (experimental)
+
+OTP also reads the
+[area set predicates proposal](https://docs.google.com/document/d/1aF7huR6f_Dw-6Cxnu6QFBKfjEoDmPJcwOLk2nv2KVHM),
+which is not part of the GTFS specification. It lets a fare leg rule depend on the areas a leg
+passes through, not just on where it starts and ends:
+
+- `area_sets.txt` with `area_set_id` and `area_id` groups areas into named sets.
+- `fare_leg_rules.txt` gets the optional columns `contains_area_set_id`,
+  `contains_any_of_area_set_id`, `contained_by_area_set_id`, `disjoint_area_set_id` and
+  `contains_exactly_area_set_id`.
+
+The predicates are evaluated on the areas of all stops of a leg: the boarding stop, the
+intermediate stops and the alighting stop. A rule matches only if all its predicates hold.
+
+OTP also supports these extensions of the proposal:
+
+| File                 | Column                   | Meaning                                                                                                                                                                                |
+| -------------------- | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `area_sets.txt`      | `any_of_group`           | Splits a set into groups. Used as `contains_any_of_area_set_id`, the leg must visit at least one area of every group. Rows without a group form one group of their own.                |
+| `fare_leg_rules.txt` | `max_area_count`         | The leg visits at most this many areas of `area_count_area_set_id`.                                                                                                                    |
+| `fare_leg_rules.txt` | `area_count_area_set_id` | The areas that `max_area_count` counts. Required with `max_area_count`.                                                                                                                |
+| `fare_leg_rules.txt` | `is_bidirectional`       | `1`: the rule also matches a leg from `to_area_id` to `from_area_id`, with the same predicates. Tariffs that price a journey and its return the same way need one rule instead of two. |
+
+A rule that refers to an area set that `area_sets.txt` does not define is dropped with an
+`UnknownAreaSetId` issue, since ignoring the predicate would make the rule match more legs.
+The predicates see all stops of an effective fare leg, so they also work across legs that
+`fare_leg_join_rules.txt` joins.
+
+### Fare leg join rules
+
+OTP reads `fare_leg_join_rules.txt`. Consecutive transit legs whose transfer matches a join rule are
+priced as one effective fare leg against `fare_leg_rules.txt`, and all of them get its offers:
+
+- The first leg must use `from_network_id`, the second `to_network_id`.
+- With `from_stop_id` and `to_stop_id`, the first leg must end at that stop or station and the
+  second start at that stop or station. Without them, both legs must meet at the same station (or
+  stop, if it has no station).
+- A chain of transfers that each match a rule becomes one effective fare leg.
+- As in the GTFS reference, the first leg determines the departure area and time, the last leg the
+  arrival area and time, and a rule's `network_id` must be the network of every leg.
+
+`fare_transfer_rules.txt` still evaluates the individual legs.
+
 ## Custom fare calculators
 
 When the GTFS Fares V1 spec was not enough, some organizations have developed their own calculators
